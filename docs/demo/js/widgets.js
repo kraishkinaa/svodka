@@ -28,4 +28,89 @@ prob:{t:"Испытательные сроки",s:"Заканчиваются в
 ret:{t:"Риск ухода на пенсию",s:"Достигнут 60 (жен.) и 65 (муж.) лет. Расчёт ориентировочный",z:6,f:()=>rows(RET,"",Math.max(10,...RET.map(r=>r[1]||0)))},
 cost:{t:"Стоимость найма и замены",s:"Отметьте поля, которые входят в расчёт. По умолчанию три главных показателя",z:12,f:()=>{const inp=a=>{const ro=a[0]=="spend";return `<label class="fl"><span>${a[1]}${ro?' <small class="hid">из источников кандидатов</small>':''}</span><input type="number" min="0" step="any" data-cp="${a[0]}" value="${ro?Math.round(chSpend()):CP[a[0]]}"${ro?' readonly aria-readonly="true" title="Сумма из таблицы «Источники кандидатов»"':""}></label>`};const sel=F.filter(a=>CPF.includes(a[0]));return `<div class="cp"><div>${sel.length?sel.map(inp).join(""):'<p class="mu">Поля не выбраны. Отметьте нужные в «Настроить поля».</p>'}</div><div id="cpr">${cres()}</div></div><details class="cp-fields"${CPOPEN?" open":""}><summary>Настроить поля: выбрано ${CPF.length} из ${F.length}</summary><div class="cols-grid">${F.map(a=>`<label class="col-item"><input type="checkbox" data-cpf="${a[0]}"${CPF.includes(a[0])?" checked":""}> ${a[1]}</label>`).join("")}</div></details><p style="margin:14px 0 0;font-size:13px;color:var(--mut)">Отмеченные поля входят в расчёт; расходы на каналы всегда подставляются из «Источников кандидатов». Стоимость замены = сумма отмеченных полей; адаптация и простой учитываются, если включены. Это оценка для управленческого решения, а не бухгалтерский расчёт.</p>`}}};
 WG.chcost={t:"Стоимость найма по каналам",s:"Расходы и стоимость выхода по каждому каналу подбора",z:6,f:()=>{if(!SRCS.length)return nod(["cand"]);return `<div class="vt vtc" style="grid-template-columns:1.5fr .6fr .9fr 1.1fr"><b>Канал</b><b>Выходы</b><b>Расходы, ₽</b><b>Стоимость найма</b>${SRCS.slice(0,8).map(r=>`<span>${ec(r[0])}</span><span>${r[2]}</span><span>${CHS[r[0]]?fm(CHS[r[0]]):"—"}</span><span>${chCost(r)}</span>`).join("")}</div><p class="mu" style="margin:8px 0 0">Расходы вводятся в «Источниках кандидатов». Стоимость найма = работа HR и руководителей + расходы канала ÷ выходы.</p>`}};
+const _nowD=()=>new Date();
+const _act=(r,now)=>{const d=now||_nowD();return !!(r&&r.hire&&r.hire<=d&&(!r.fire||r.fire>d))};
+const _recTitle=r=>r&&(r.fn||r.nm||"");
+const _mtitle=d=>String(d.getDate()).padStart(2,"0")+"."+String(d.getMonth()+1).padStart(2,"0");
+const _m12=()=>{const a=[],t=new Date();for(let i=11;i>=0;i--)a.push(new Date(t.getFullYear(),t.getMonth()-i,1));a.push(new Date(t.getFullYear(),t.getMonth()+1,1));return a};
+const _mIndex=(d,a)=>{for(let i=0;i<a.length-1;i++)if(d>=a[i]&&d<a[i+1])return i;return -1};
+WG.hf={t:"Приём и увольнения",s:"Сколько сотрудников пришло и ушло по месяцам за последний год",z:12,f:()=>{
+ if(!HAS.hire||!HAS.fire)return nod(["hire","fire"]);
+ const ms=_m12(),A=Array(12).fill(0),B=Array(12).fill(0);
+ (LASTRECS||[]).forEach(r=>{if(!r.hire)return;const i=_mIndex(r.hire,ms);if(i>=0)A[i]++;if(r.fire){const j=_mIndex(r.fire,ms);if(j>=0)B[j]++}});
+ const ta=A.reduce((s,x)=>s+x,0),tb=B.reduce((s,x)=>s+x,0),net=ta-tb;
+ return colChart([{name:"Принято",vals:A,color:"var(--c2)"},{name:"Уволено",vals:B,color:"var(--bad)"}],ms.slice(0,12).map(d=>MN[d.getMonth()]),"чел.")+`<div class="k" style="margin-top:12px"><div><span>Принято за год</span><b>${ta}</b><i>${net>=0?"+":""}${net} к численности</i></div><div><span>Уволено за год</span><b>${tb}</b><i>${ta?Math.round(tb/ta*100):0}% от принятых</i></div></div>`;
+}};
+WG.tenure={t:"Стаж в компании",s:"Как давно работают действующие сотрудники",z:6,f:()=>{
+ if(!HAS.hire)return nod(["hire"]);
+ const now=new Date(),act=(LASTRECS||[]).filter(r=>_act(r,now));
+ if(!act.length)return nod(["hire"]);
+ const bs=[["До 3 месяцев",0,.25],["3–12 месяцев",.25,1],["1–3 года",1,3],["3–5 лет",3,5],["5 лет и больше",5,1e9]],v=bs.map(b=>[b[0],0]);let sum=0;
+ act.forEach(r=>{const y=(now-r.hire)/315576e5;sum+=y;const i=bs.findIndex(b=>y>=b[1]&&y<b[2]);if(i>=0)v[i][1]++});
+ const mx=Math.max(1,...v.map(x=>x[1])),avg=(sum/act.length).toFixed(1).replace(".",",");
+ return `<p style="margin:0 0 12px"><b style="font-size:22px">${avg}</b> лет — средний стаж · ${act.length} чел.</p>`+v.map(x=>`<div class="r"><span>${x[0]}</span><div><u style="width:${x[1]/mx*100}%"></u></div><em>${x[1]} · ${Math.round(x[1]/act.length*100)}%</em></div>`).join("");
+}};
+WG.depage={t:"Возраст и стаж по подразделениям",s:"Средний возраст и средний стаж в каждом подразделении",z:6,f:()=>{
+ if(!HAS.dep||!HAS.hire)return nod(["dep","hire"]);
+ const now=new Date(),G={};
+ (LASTRECS||[]).filter(r=>_act(r,now)).forEach(r=>{const d=r.dep||"Без отдела",o=G[d]||(G[d]={n:0,age:0,ageN:0,ten:0});o.n++;o.ten+=(now-r.hire)/315576e5;if(r.bd){o.age+=(now-r.bd)/315576e5;o.ageN++}});
+ const rr=Object.entries(G).filter(([,o])=>o.n>=3).sort((a,b)=>b[1].n-a[1].n).slice(0,8);
+ if(!rr.length)return nod(["dep","hire"]);
+ return `<div class="vt" style="grid-template-columns:1.8fr .6fr .9fr .9fr;min-width:0"><b>Подразделение</b><b>Человек</b><b>Ср. возраст</b><b>Ср. стаж</b>${rr.map(([d,o])=>`<span>${ec(d)}</span><span>${o.n}</span><span>${o.ageN?(o.age/o.ageN).toFixed(0)+" лет":"—"}</span><span>${(o.ten/o.n).toFixed(1).replace(".",",")+" лет"}</span>`).join("")}</div>${HAS.bd?"":'<p class="mu">Нет даты рождения: возраст не показан.</p>'}`;
+}};
+WG.ot={t:"Переработки и выходные",s:"Топ сотрудников по сверхурочным и работе в выходные за месяц табеля",z:12,wide:1,f:()=>{
+ const q=window.TS;if(!q||!q.has())return nod(["ts"]);
+ const db=q._t.DB,cur=q._t.cur,mm=cur.split("-"),y=+mm[0],mo=+mm[1],M=db.months[cur];
+ if(!M||!db.emps.length)return nod(["ts"]);
+ const list=db.emps.map(e=>{const c=q._t.calcEmp(M,y,mo,e.id);return{name:e.name||"",dep:e.dep||"",ot:+c.ot||0,rvh:+c.rvh||0,n:(+c.ot||0)+(+c.rvh||0)}}).filter(x=>x.n>0).sort((a,b)=>b.n-a.n);
+ if(!list.length)return '<p class="okp">Переработок и работы в выходные за выбранный месяц нет.</p>';
+ const tot=list.reduce((s,x)=>s+x.n,0),tot2=list.reduce((s,x)=>s+x.rvh,0),top=list.slice(0,10),mx=top[0].n,f1=x=>Number(x.toFixed(1)).toString().replace(".",",");
+ return `<p style="margin:0 0 12px"><b style="font-size:22px">${f1(tot)} ч</b> переработок и выходных · сотрудников: ${list.length}</p>`+top.map(x=>`<div class="r" style="grid-template-columns:1.5fr 1fr auto"><span>${ec(x.name)}<small style="display:block;color:var(--mut);font-size:11px">${ec(x.dep)}</small></span><div><u style="width:${x.n/mx*100}%"></u></div><em>${f1(x.n)} ч</em></div>`).join("")+`<p class="mu" style="margin:8px 0 0">Из них работа в выходные: ${f1(tot2)} ч. Месяц — выбранный в табеле (${cur}).</p>`;
+}};
+WG.vacload={t:"Загрузка отпусками",s:"Человеко-дни отпусков по месяцам на год вперёд",z:12,f:()=>{
+ if(!HAS.vac||!HM.vac.length)return nod(["vac"]);
+ const now=new Date(),ms=[];for(let i=0;i<12;i++)ms.push(new Date(now.getFullYear(),now.getMonth()+i,1));
+ const vals=Array(12).fill(0);
+ HM.vac.forEach(v=>{const s=v[1],e=v[2];if(!(s instanceof Date)||!(e instanceof Date))return;for(let i=0;i<12;i++){const a=new Date(Math.max(s.getTime(),ms[i].getTime())),b=new Date(Math.min(e.getTime(),new Date(ms[i].getFullYear(),ms[i].getMonth()+1,0).getTime()));if(b>=a)vals[i]+=Math.floor((b-a)/864e5)+1}});
+ const total=vals.reduce((s,x)=>s+x,0);if(!total)return '<p class="mu">В графике отпусков нет дат на ближайший год.</p>';
+ const peak=vals.indexOf(Math.max(...vals));
+ return colChart([{name:"Человеко-дни",vals,color:"var(--acc)"}],ms.map(d=>MN[d.getMonth()]),"чел.-дн.")+`<p class="mu" style="margin:8px 0 0">Пик: ${MN[ms[peak].getMonth()]} ${ms[peak].getFullYear()} — ${vals[peak]} чел.-дн. Пересечений в одном отделе в ближайшие 90 дней: ${LVO}.</p>`;
+}};
+WG.novac={t:"Кто не в графике отпусков",s:"Действующие сотрудники без отпусков в загруженном графике",z:6,f:()=>{
+ if(!HAS.vac||!HAS.name)return nod(["vac","name"]);
+ const now=new Date(),act=(LASTRECS||[]).filter(r=>_act(r,now));
+ if(!act.length)return nod(["hire"]);
+ const no=act.filter(r=>!(r.vac&&r.vac.length));
+ if(!no.length)return '<p class="okp">У всех действующих сотрудников есть отпуска в графике.</p>';
+ return `<p style="margin:0 0 10px"><b style="font-size:22px">${no.length}</b> из ${act.length} без отпусков · ${Math.round(no.length/act.length*100)}%</p>`+no.slice(0,10).map(r=>`<div class="r" style="grid-template-columns:1.6fr 1fr"><span>${ec(_recTitle(r)||"—")}</span><em>${ec(r.dep||"")}</em></div>`).join("")+`<p class="mu" style="margin:8px 0 0">${no.length>10?"Показаны первые 10. ":""}Отпуска берутся из графика, загруженного вместе с сотрудниками.</p>`;
+}};
+WG.contacts={t:"Полнота контактов",s:"Сколько сотрудников можно уведомить по рабочей почте и телефону",z:6,f:()=>{
+ const now=new Date(),act=(LASTRECS||[]).filter(r=>_act(r,now));
+ if(!act.length)return nod(["hire"]);
+ const em=act.filter(r=>r.email).length,ph=act.filter(r=>r.phone).length,noMail=act.filter(r=>!r.email);
+ const bar=(label,n)=>{const p=Math.round(n/act.length*100);return `<div class="r"><span>${label}</span><div><u style="width:${p}%"></u></div><em>${n} из ${act.length}</em></div>`};
+ return `<p style="margin:0 0 10px">Уведомления можно отправить <b>${Math.round(em/act.length*100)}%</b> сотрудников.</p>`+bar("Рабочая почта",em)+bar("Телефон",ph)+(noMail.length?`<p class="mu" style="margin:12px 0 4px">Без почты (${noMail.length}):</p>`+noMail.slice(0,8).map(r=>`<div class="r" style="grid-template-columns:1.6fr 1fr"><span>${ec(_recTitle(r)||"—")}</span><em>${ec(r.dep||"")}</em></div>`).join(""):'<p class="okp" style="margin-top:10px">У всех есть рабочая почта.</p>');
+}};
+WG.bday={t:"Дни рождения и юбилеи",s:"Ближайшие 30 дней: дни рождения и круглые даты",z:6,f:()=>{
+ if(!HAS.bd)return nod(["bd"]);
+ const now=new Date();now.setHours(0,0,0,0);
+ const list=[];(LASTRECS||[]).filter(r=>r.bd&&_act(r,now)).forEach(r=>{let d=new Date(now.getFullYear(),r.bd.getMonth(),r.bd.getDate());if(d<now)d=new Date(now.getFullYear()+1,r.bd.getMonth(),r.bd.getDate());const days=Math.round((d-now)/864e5);if(days<=30){const age=d.getFullYear()-r.bd.getFullYear();list.push({r,d,days,age})}});
+ list.sort((a,b)=>a.days-b.days);
+ if(!list.length)return '<p class="mu">В ближайшие 30 дней дней рождения нет.</p>';
+ return list.slice(0,10).map(x=>`<div class="r" style="grid-template-columns:1.6fr .7fr 1fr"><span>${ec(_recTitle(x.r)||"—")}<small style="display:block;color:var(--mut);font-size:11px">${ec(x.r.dep||"")}</small></span><em>${_mtitle(x.d)}</em><em>${x.age} лет${x.age%5===0?" · юбилей":""}</em></div>`).join("")+`<p class="mu" style="margin:8px 0 0">Показаны ближайшие ${Math.min(10,list.length)} из ${list.length}. Даты рождения не выгружаются.</p>`;
+}};
+WG.early={t:"Ранний отсев по источникам",s:"Доля уволившихся до 90 дней по каналам найма",z:6,f:()=>{
+ if(!HAS.fire)return nod(["fire"]);
+ let list=Object.keys(QC||{}).map(k=>{const n=QC[k][0],s=QC[k][1];return{k,n,left:n-s,pct:n?(n-s)/n*100:0}}).filter(x=>x.n>=3);
+ if(!list.length){const now=Date.now(),M={};(LASTRECS||[]).forEach(r=>{if(!r.hire||!r.ssrc||now-r.hire<90*864e5)return;const o=M[r.ssrc]||(M[r.ssrc]={n:0,left:0});o.n++;if(r.fire&&(r.fire-r.hire)/864e5<90)o.left++});list=Object.keys(M).map(k=>({k,n:M[k].n,left:M[k].left,pct:M[k].n?M[k].left/M[k].n*100:0})).filter(x=>x.n>=3)}
+ if(!list.length)return '<p class="mu">Нужны данные об источниках найма и увольнениях: хотя бы 3 сотрудника на канал.</p>';
+ list.sort((a,b)=>b.pct-a.pct);
+ return `<div class="vt" style="grid-template-columns:1.5fr .6fr .7fr .8fr;min-width:0"><b>Источник</b><b>Принято</b><b>Ушли до 90 дн.</b><b>Доля</b>${list.slice(0,8).map(x=>`<span>${ec(x.k)}</span><span>${x.n}</span><span>${x.left}</span><span class="${x.pct>=25?"hot":""}">${Math.round(x.pct)}%</span>`).join("")}</div><p class="mu" style="margin:8px 0 0">Считаются сотрудники, принятые больше 90 дней назад. Красным — отсев 25% и выше.</p>`;
+}};
+WG.sched={t:"Структура по графикам",s:"Сколько сотрудников работает по графикам 5/2, 2/2 и 1/3",z:6,f:()=>{
+ const q=window.TS;if(!q)return nod(["ts"]);const emps=q._t.DB.emps||[];if(!emps.length)return nod(["ts"]);
+ const M=Object.create(null);emps.forEach(e=>{const s=String(e.sched||"5/2").replace(/\s/g,"");M[s]=(M[s]||0)+1});
+ const a=Object.keys(M).sort((x,y)=>M[y]-M[x]).map(k=>[k,M[k]]);
+ return donut(a,String(emps.length))+`<p class="mu" style="margin:8px 0 0">Графики берутся из табеля. Сотрудников в табеле: ${emps.length}.</p>`;
+}};
 delete WG.adapt;

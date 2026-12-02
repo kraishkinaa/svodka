@@ -5,6 +5,6 @@ window.SVODKA_SITE = {
   manifestUrl: "release/latest.json",
   leadUrl: "",
   analytics: {"provider":"goatcounter","site":"svodka"},
-  lockTitle: "Скачивание скоро",
-  lockText: "Десктопная версия пока не выложена в открытый доступ. После оплаты пришлём ссылку в Telegram."
+  lockTitle: "Релиз 7 декабря 2026",
+  lockText: "Установщик десктопной версии откроется 7 декабря 2026 года. До релиза можно посмотреть демо и оставить заявку."
 };
