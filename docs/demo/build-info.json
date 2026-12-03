@@ -1,8 +1,8 @@
 {
   "edition": "community",
-  "version": "6.7.0",
-  "generatedAt": "2026-12-02T23:36:32.198Z",
+  "version": "6.8.0",
+  "generatedAt": "2026-12-03T08:29:01.015Z",
   "landing": "https://kraishkinaa.github.io/svodka/",
   "source": "app/renderer/index.html",
-  "sha256": "84f58b5c0aeed1ab28c958fa26da0337423cb4583d3ce56d3b3912edb78e9250"
+  "sha256": "3c7376982476a597fc09f0688ec03c4a4b46f5098277f94cb110dcd78fa03fb9"
 }

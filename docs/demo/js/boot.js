@@ -68,3 +68,61 @@ draw();
   }catch(e){}
   try{seedDemoVac();await ingest(genStaff(),DEMO,1);await runC(genCand(),DEMO,1);seedDemoTimesheet()}catch(e){}
 })();
+
+/* ---------- Источники данных: обновление из привязанных файлов ---------- */
+let SRC_REFRESH_BUSY=false;
+window.SVODKA_REFRESH_SOURCES=async opts=>{
+  if(SRC_REFRESH_BUSY)return{ok:false,busy:true,message:"Обновление уже идёт"};
+  if(!window.svodka||!window.svodka.sources)return{ok:false,message:"Источники доступны только в приложении для Windows"};
+  if(window.SVODKA_LICENSE&&window.SVODKA_LICENSE.readonly&&window.SVODKA_LICENSE.readonly())return{ok:false,message:"Подписка закончилась: обновление недоступно"};
+  SRC_REFRESH_BUSY=true;
+  document.dispatchEvent(new CustomEvent("svodka:sources-busy",{detail:true}));
+  try{
+    const r=await window.svodka.sources.read();
+    if(!r||!r.files||!r.files.length)throw new Error("Файлы не найдены. Проверьте привязку источников.");
+    const tabs=[];
+    for(const f of r.files){
+      const u8=f.data;const ab=u8.buffer.slice(u8.byteOffset,u8.byteOffset+u8.byteLength);
+      const fake={name:f.name,size:f.size,arrayBuffer:async()=>ab};
+      tabs.push(...await readTabs(fake));
+    }
+    const cs=tabs.filter(t=>cmap(t.a)),rest=tabs.filter(t=>!cmap(t.a)&&t.a.length>1);
+    if(!cs.length&&!rest.length)throw new Error("В файлах не найдены таблицы сотрудников или кандидатов");
+    if(rest.length){ACC=rest;await ingest(ACC,rest.map(t=>t.n).join(", "),0)}
+    if(cs.length)await runC(cs[0].a,cs[0].n,0,rest.length>0);
+    const report={ok:true,at:Date.now(),files:r.files.map(f=>f.name),errors:r.errors||[],staff:+TOT||0,candidates:(CAND||[]).length,dq:(DQ||[]).length,missing:(MISS||[]).length,message:(r.errors&&r.errors.length)?"Обновлено с замечаниями":"Данные обновлены"};
+    await window.svodka.sources.report(report);
+    document.dispatchEvent(new CustomEvent("svodka:sources",{detail:report}));
+    if(window.SVODKA_UI&&window.SVODKA_UI.toast)window.SVODKA_UI.toast("Данные обновлены: "+report.staff+" сотрудников","ok");
+    return report;
+  }catch(e){
+    const message=String((e&&e.message)||e);
+    const report={ok:false,at:Date.now(),message,errors:[]};
+    try{await window.svodka.sources.report(report)}catch(x){}
+    document.dispatchEvent(new CustomEvent("svodka:sources",{detail:report}));
+    if(window.SVODKA_UI&&window.SVODKA_UI.toast)window.SVODKA_UI.toast("Не удалось обновить данные: "+message,"bad");
+    return report;
+  }finally{
+    SRC_REFRESH_BUSY=false;
+    document.dispatchEvent(new CustomEvent("svodka:sources-busy",{detail:false}));
+  }
+};
+(function(){
+  if(!window.svodka||!window.svodka.sources)return;
+  try{window.svodka.sources.onRefreshDue(()=>window.SVODKA_REFRESH_SOURCES({auto:true}))}catch(e){}
+  let tries=0;
+  const timer=setInterval(async()=>{
+    tries++;
+    if(typeof LAST!=="undefined"&&LAST){
+      clearInterval(timer);
+      try{
+        const cfg=await window.svodka.sources.get();
+        if(!cfg||!cfg.auto||!cfg.items.length)return;
+        const last=(cfg.last&&cfg.last.at)||0;
+        if(Date.now()-last>=864e5)await window.SVODKA_REFRESH_SOURCES({auto:true});
+      }catch(e){}
+      return;
+    }
+    if(tries>20)clearInterval(timer);
+  },500);
+})();
